@@ -2257,9 +2257,7 @@ bsl::size_t DataUtil::Impl::appendFile(bdlbb::Blob*      destination,
 
     BSLS_ASSERT(destination->numBuffers() > destination->numDataBuffers());
 
-    bsl::size_t bufferIndex = destination->numDataBuffers() == 0
-                                  ? 0
-                                  : destination->numDataBuffers() + 1;
+    bsl::size_t bufferIndex = destination->numDataBuffers();
 
     bdls::FilesystemUtil::FileDescriptor fileDescriptor = file.descriptor();
 

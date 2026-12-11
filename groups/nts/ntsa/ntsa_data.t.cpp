@@ -609,8 +609,6 @@ NTSCFG_TEST_FUNCTION(ntsa::DataTest::verifyCase24)
     bdlbb::PooledBlobBufferFactory blobBufferFactory(k_BLOB_BUFFER_SIZE,
                                                      NTSCFG_TEST_ALLOCATOR);
 
-    bdlbb::Blob blob(&blobBufferFactory, NTSCFG_TEST_ALLOCATOR);
-
     error = tempFile.write(bsl::string(k_DATA, k_DATA_SIZE));
     NTSCFG_TEST_OK(error);
 
@@ -621,19 +619,44 @@ NTSCFG_TEST_FUNCTION(ntsa::DataTest::verifyCase24)
 
     NTSCFG_TEST_NE(fileDescriptor, bdls::FilesystemUtil::k_INVALID_FD);
 
-    ntsa::Data data(NTSCFG_TEST_ALLOCATOR);
-    {
-        ntsa::File& file = data.makeFile();
+    const struct {
+        const char* d_prefix;
+        bsl::size_t d_fileOffset;
+        bsl::size_t d_fileSize;
+        bool        d_preallocate;
+    } cases[] = {
+        {"", 0, k_DATA_SIZE, false},
+        {"xy", 0, k_DATA_SIZE, false},
+        {"xyzw", 0, k_DATA_SIZE, false},
+        {"abcdef", 2, 7, false},
+        {"xy", 1, 2, true},
+    };
 
+    for (bsl::size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        bdlbb::Blob blob(&blobBufferFactory, NTSCFG_TEST_ALLOCATOR);
+        const bsl::string prefix(cases[i].d_prefix);
+        bdlbb::BlobUtil::append(&blob, prefix.data(), prefix.size());
+
+        if (cases[i].d_preallocate) {
+            blob.setLength(static_cast<int>(prefix.size() + 16));
+            blob.setLength(static_cast<int>(prefix.size()));
+        }
+
+        ntsa::Data data(NTSCFG_TEST_ALLOCATOR);
+        ntsa::File& file = data.makeFile();
         file.setDescriptor(fileDescriptor);
-        file.setBytesRemaining(k_DATA_SIZE);
+        file.setPosition(cases[i].d_fileOffset);
+        file.setBytesRemaining(cases[i].d_fileSize);
+
+        const bsl::size_t bytesCopied = ntsa::DataUtil::append(&blob, data);
+        NTSCFG_TEST_EQ(bytesCopied, cases[i].d_fileSize);
+        NTSCFG_TEST_TRUE(ntsa::DataTest::equals(
+            blob,
+            prefix + bsl::string(k_DATA + cases[i].d_fileOffset,
+                                 cases[i].d_fileSize)));
     }
 
-    ntsa::DataUtil::append(&blob, data);
-
     bdls::FilesystemUtil::close(fileDescriptor);
-
-    NTSCFG_TEST_TRUE(ntsa::DataTest::equals(blob, k_DATA));
 }
 
 NTSCFG_TEST_FUNCTION(ntsa::DataTest::verifyCase25)
